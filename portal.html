@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Controle de Escala – 99</title>
+<style>
+  :root{
+    --orange:#ff8a00; --black:#111; --gray:#e9ecef; --white:#fff;
+    --ok:#22c55e; --danger:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Segoe UI,Roboto,Arial,Helvetica,sans-serif;background:#f6f7f9;color:#222}
+  header{background:linear-gradient(180deg,var(--black) 0 60%, #1f1f1f 60% 100%);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.3px}
+  header .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .btn{border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer;background:var(--orange);color:#111;box-shadow:0 2px 0 #00000033}
+  .btn.secondary{background:#ffd8a8}
+  .btn.danger{background:#ffd1d1;color:#7f1d1d}
+  .btn:active{transform:translateY(1px)}
+  #board{padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+  .day{background:#fff;border-radius:12px;box-shadow:0 3px 10px #00000012;display:flex;flex-direction:column;min-height:220px}
+  .day-header{background:var(--black);color:#fff;border-radius:12px 12px 0 0;padding:10px 12px;display:flex;align-items:center;gap:10px}
+  .date-pill{background:var(--orange);color:#111;padding:6px 10px;border-radius:8px;font-weight:800}
+  .day-header .tools{margin-left:auto;display:flex;gap:6px}
+  .day-body{padding:10px;display:flex;flex-direction:column;gap:10px}
+  .shift{border:2px solid var(--orange);border-radius:10px;overflow:hidden;background:#fff}
+  .shift-head{background:linear-gradient(180deg,var(--orange),#ffb866);padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:800}
+  .qtd{background:var(--black);color:#fff;border-radius:6px;padding:4px 8px;font-weight:800;font-size:12px}
+  .shift-tools{margin-left:auto;display:flex;gap:6px}
+  .shift-body{background:#fff}
+  .row{display:grid;grid-template-columns:40px 1fr 36px 34px;gap:6px;align-items:center;padding:6px 8px;border-top:1px solid #efefef}
+  .row:first-child{border-top:0}
+  .row input[type="text"]{width:100%;border:1px solid #dcdcdc;border-radius:6px;padding:7px 9px}
+  .row .num{background:#f2f2f2;border:1px solid #dcdcdc;border-radius:6px;text-align:center;font-weight:700;padding:7px 0}
+  .chk{width:26px;height:26px;border-radius:6px;border:2px solid #dcdcdc;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none}
+  .chk.active{border-color:#b7f0c3;background:#eafaf0}
+  .chk.active::after{content:"✔";color:var(--ok);font-weight:900}
+  .row .x{border:0;background:#fff;color:#c81e1e;font-weight:900;font-size:18px;cursor:pointer}
+  .shift-footer{display:flex;gap:8px;padding:8px;border-top:1px dashed #ffb866;background:#fff}
+  .note{font-size:12px;color:#666;padding:0 2px 8px 2px}
+
+  /* Dialog */
+  dialog{border:0;border-radius:12px;padding:0;box-shadow:0 20px 60px #00000045;width:min(92vw,480px)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  /* Fallback se showModal não existir */
+  dialog[open]{display:block}
+  .dlg-head{background:var(--black);color:#fff;padding:12px 16px;border-radius:12px 12px 0 0;font-weight:800}
+  .dlg-body{padding:14px 16px;display:grid;gap:10px}
+  .dlg-actions{padding:12px 16px;display:flex;gap:10px;justify-content:flex-end}
+  .field{display:grid;gap:6px}
+  .field label{font-size:12px;color:#555}
+  .field input{padding:10px;border:1px solid #dcdcdc;border-radius:8px}
+  .text-muted{font-size:12px;color:#6b7280}
+  .empty-hint{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;border:2px dashed #d1d5db;border-radius:12px;background:#fff;color:#555}
+
+  /* Colaboradores list */
+  .list{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+  .pill{background:#f3f4f6;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px}
+  .pill b{font-weight:600}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Controle de Escala</h1>
+    <div class="actions">
+      <button class="btn" id="btnAddDay">Adicionar dia</button>
+      <button class="btn secondary" id="btnPeople">Colaboradores</button>
+      <button class="btn secondary" id="btnClear">Limpar tudo</button>
+    </div>
+  </header>
+
+  <main id="board"></main>
+
+  <!-- datalist global para autocomplete de nomes -->
+  <datalist id="peopleList"></datalist>
+
+  <!-- Dialog: novo dia -->
+  <dialog id="dlgDay" aria-modal="true">
+    <div class="dlg-head">Adicionar dia</div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="dayDate">Data</label>
+        <input id="dayDate" type="date" />
+      </div>
+      <div class="text-muted">Selecione a data e clique em “Criar”.</div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn secondary" data-close>Cancelar</button>
+      <button class="btn" id="confirmAddDay">Criar</button>
+    </div>
+  </dialog>
+
+  <!-- Dialog: novo turno -->
+  <dialog id="dlgShift" aria-modal="true">
+    <div class="dlg-head">Adicionar turno</div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="shStart">Início</label>
+        <input id="shStart" type="time" value="08:00">
+      </div>
+      <div class="field">
+        <label for="shEnd">Fim (auto +6h)</label>
+        <input id="shEnd" type="time" value="14:00">
+      </div>
+      <div class="field">
+        <label for="shQtd">QTD (linhas)</label>
+        <input id="shQtd" type="number" min="1" max="30" value="5">
+      </div>
+      <div class="text-muted">O fim é preenchido automaticamente somando 6 horas ao início (você pode ajustar).</div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn secondary" data-close>Cancelar</button>
+      <button class="btn" id="confirmAddShift">Adicionar</button>
+    </div>
+  </dialog>
+
+  <!-- Dialog: colaboradores -->
+  <dialog id="dlgPeople" aria-modal="true">
+    <div class="dlg-head">Colaboradores</div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="newPerson">Adicionar colaborador</label>
+        <input id="newPerson" type="text" placeholder="Nome completo" />
+      </div>
+      <div class="dlg-actions" style="padding:0 0 8px 0;justify-content:flex-start">
+        <button class="btn" id="btnAddPerson" type="button">Adicionar</button>
+      </div>
+      <div id="peopleContainer"></div>
+      <div class="text-muted">A lista é usada para autocompletar os campos de nome na escala.</div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn secondary" data-close type="button">Fechar</button>
+    </div>
+  </dialog>
+
+<script>
+/* ========= Estado & Persistência ========= */
+const LS_KEY = "escala99.v1";
+let state = load() || { days: [], people: [] }; // people: ["Nome A", "Nome B"]
+const $board = document.getElementById("board");
+const $dlgDay = document.getElementById("dlgDay");
+const $dlgShift = document.getElementById("dlgShift");
+const $dlgPeople = document.getElementById("dlgPeople");
+let targetDayIdForNewShift = null;
+
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+function load(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){ return null } }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function fmtDate(iso){ const d=new Date(iso+"T00:00:00"); return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}); }
+function normalizeName(s){ return (s||"").trim().toLowerCase().replace(/\s+/g,' '); }
+
+/* ========= Time helpers ========= */
+function pad2(n){ return String(n).padStart(2,'0'); }
+function addHoursStr(hhmm, add=6){
+  const [h,m] = (hhmm||"00:00").split(":").map(n=>parseInt(n,10)||0);
+  let hours = (h + add) % 24;
+  return `${pad2(hours)}:${pad2(m)}`;
+}
+
+/* ========= Pessoas (mini DB) ========= */
+const $peopleList = document.getElementById("peopleList");
+function renderPeopleDatalist(){
+  $peopleList.innerHTML = "";
+  state.people
+    .slice()
+    .sort((a,b)=>a.localeCompare(b,'pt-BR',{sensitivity:'base'}))
+    .forEach(n=>{
+      const o=document.createElement("option");
+      o.value=n; $peopleList.appendChild(o);
+    });
+}
+function renderPeopleDialog(){
+  const $container = document.getElementById("peopleContainer");
+  $container.innerHTML = "";
+  if(!state.people.length){
+    const p=document.createElement("div");
+    p.className="text-muted";
+    p.textContent="Nenhum colaborador cadastrado.";
+    $container.appendChild(p);
+    return;
+  }
+  state.people
+    .slice()
+    .sort((a,b)=>a.localeCompare(b,'pt-BR',{sensitivity:'base'}))
+    .forEach(name=>{
+      const row=document.createElement("div"); row.className="list";
+      row.innerHTML=`
+        <div class="pill"><b>${name}</b></div>
+        <button class="btn danger" data-del="${name}" type="button">Excluir</button>
+      `;
+      row.querySelector("button").addEventListener("click",()=>{
+        state.people = state.people.filter(p=>p!==name); save(); renderPeopleDialog(); renderPeopleDatalist();
+      });
+      $container.appendChild(row);
+    });
+}
+
+/* ========= Regras de validação ========= */
+function isDuplicateSameTime(day, shift, rowId, personName){
+  const key = normalizeName(personName);
+  if(!key) return false;
+  return day.shifts.some(s=>{
+    if(s.start!==shift.start || s.end!==shift.end) return false;
+    return s.rows.some(r=> r.id!==rowId && normalizeName(r.name)===key );
+  });
+}
+
+/* ========= Renderização ========= */
+function render(){
+  $board.innerHTML = "";
+  if(!state.days.length){
+    const hint = document.createElement("div");
+    hint.className = "empty-hint";
+    hint.innerHTML = `
+      <div><strong>Sem dias cadastrados.</strong></div>
+      <div class="text-muted">Clique em <em>Adicionar dia</em> para começar.</div>
+    `;
+    $board.appendChild(hint);
+    return;
+  }
+  state.days
+    .sort((a,b)=>a.dateISO.localeCompare(b.dateISO))
+    .forEach(day=>{
+      const $day = document.createElement("section");
+      $day.className = "day"; $day.dataset.id = day.id;
+
+      const $head = document.createElement("div");
+      $head.className = "day-header";
+      $head.innerHTML = `
+        <span class="date-pill">${fmtDate(day.dateISO)}</span>
+        <div class="tools">
+          <button class="btn secondary" data-action="add-shift" type="button">+ Turno</button>
+          <button class="btn danger" data-action="remove-day" title="Remover dia" type="button">Excluir</button>
+        </div>
+      `;
+      $day.appendChild($head);
+
+      const $body = document.createElement("div");
+      $body.className = "day-body";
+
+      day.shifts.forEach(shift=>{
+        const $shift = document.createElement("div");
+        $shift.className = "shift"; $shift.dataset.sid = shift.id;
+
+        const label = `${shift.start} - ${shift.end}`;
+        const $sHead = document.createElement("div");
+        $sHead.className = "shift-head";
+        $sHead.innerHTML = `
+          <span class="qtd">QTD</span> <span>${label}</span>
+          <div class="shift-tools">
+            <button class="btn secondary" data-action="add-row" type="button">+ Linha</button>
+            <button class="btn danger" data-action="remove-shift" title="Remover turno" type="button">Excluir</button>
+          </div>
+        `;
+        $shift.appendChild($sHead);
+
+        const $sBody = document.createElement("div");
+        $sBody.className = "shift-body";
+
+        while(shift.rows.length < (shift.qtd ?? 0)){
+          shift.rows.push({id:uid(), name:"", ok:false});
+        }
+
+        shift.rows.forEach((row, idx)=>{
+          const $r = document.createElement("div");
+          $r.className = "row"; $r.draggable = true; $r.dataset.rid = row.id;
+
+          const $name = document.createElement("input");
+          $name.type="text"; $name.placeholder="Nome do colaborador";
+          $name.setAttribute("list","peopleList");
+          $name.value = row.name || "";
+
+          $r.innerHTML = `<div class="num">${idx+1}</div>`;
+          $r.appendChild($name);
+
+          const $chk = document.createElement("div");
+          $chk.className = "chk"+(row.ok?' active':'');
+          $chk.title = "Marcar/Desmarcar";
+          $r.appendChild($chk);
+
+          const $del = document.createElement("button");
+          $del.className="x"; $del.title="Remover linha"; $del.textContent="×"; $del.type="button";
+          $r.appendChild($del);
+
+          function commitName(val){
+            const value = val ?? $name.value;
+            if(isDuplicateSameTime(day, shift, row.id, value)){
+              alert("Este colaborador já está escalado neste mesmo horário neste dia.");
+              $name.value = ""; row.name = ""; save(); return;
+            }
+            row.name = value; save();
+          }
+          $name.addEventListener("change", e=>commitName(e.target.value));
+          $name.addEventListener("blur", e=>commitName(e.target.value));
+          $name.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); commitName(e.target.value); } });
+
+          $chk.addEventListener("click",()=>{ row.ok=!row.ok; save(); render(); });
+
+          $del.addEventListener("click",()=>{
+            shift.rows = shift.rows.filter(x=>x.id!==row.id);
+            shift.qtd = Math.max(0,(shift.qtd||0)-1); save(); render();
+          });
+
+          $r.addEventListener("dragstart",(ev)=>{
+            ev.dataTransfer.setData("text/plain", JSON.stringify({dayId:day.id, shiftId:shift.id, rowId:row.id}));
+          });
+
+          $sBody.appendChild($r);
+        });
+
+        $sBody.addEventListener("dragover",(ev)=>{ ev.preventDefault(); });
+        $sBody.addEventListener("drop",(ev)=>{
+          ev.preventDefault();
+          const data = JSON.parse(ev.dataTransfer.getData("text/plain")||"{}");
+          if(!data.rowId) return;
+          if(data.dayId !== day.id) return;
+          const fromShift = day.shifts.find(s=>s.id===data.shiftId);
+          const toShift = shift; if(!fromShift || !toShift) return;
+          const idx = fromShift.rows.findIndex(r=>r.id===data.rowId); if(idx<0) return;
+          const moving = fromShift.rows[idx];
+
+          if(moving?.name && isDuplicateSameTime(day, toShift, moving.id, moving.name)){
+            alert("Não é permitido repetir o colaborador neste mesmo horário.");
+            return;
+          }
+
+          fromShift.rows.splice(idx,1);
+          fromShift.qtd = Math.max(0,(fromShift.qtd||0)-1);
+          toShift.rows.push(moving);
+          toShift.qtd = (toShift.qtd||0)+1;
+          save(); render();
+        });
+
+        const $sFooter = document.createElement("div");
+        $sFooter.className = "shift-footer";
+        const $btnRow = document.createElement("button");
+        $btnRow.className = "btn secondary"; $btnRow.textContent = "+ Linha"; $btnRow.type="button";
+        $btnRow.addEventListener("click",()=>{
+          shift.rows.push({id:uid(), name:"", ok:false});
+          shift.qtd = (shift.qtd||0)+1; save(); render();
+        });
+        const $decRow = document.createElement("button");
+        $decRow.className = "btn danger"; $decRow.textContent = "– Linha"; $decRow.type="button";
+        $decRow.addEventListener("click",()=>{
+          shift.rows.pop(); shift.qtd = Math.max(0,(shift.qtd||0)-1); save(); render();
+        });
+        $sFooter.append($btnRow,$decRow);
+
+        $shift.append($sBody,$sFooter);
+        $body.appendChild($shift);
+      });
+
+      const $note = document.createElement("div");
+      $note.className = "note";
+      $note.textContent = "Arraste um colaborador para mover entre turnos deste dia. A mesma pessoa não pode estar duas vezes no mesmo horário.";
+      $body.appendChild($note);
+
+      $day.appendChild($body);
+      $board.appendChild($day);
+    });
+
+  renderPeopleDatalist();
+}
+
+/* ========= Helpers de diálogo (com fallback) ========= */
+function openDialog(dlg){
+  try{
+    if(typeof dlg.showModal === "function"){ dlg.showModal(); }
+    else { dlg.setAttribute("open",""); }
+  }catch(e){
+    dlg.setAttribute("open",""); // fallback se showModal lançar erro
+  }
+}
+function closeDialog(dlg){
+  try{
+    if(typeof dlg.close === "function"){ dlg.close(); }
+    else { dlg.removeAttribute("open"); }
+  }catch(e){
+    dlg.removeAttribute("open");
+  }
+}
+
+/* ========= Ações de topo ========= */
+document.getElementById("btnAddDay").addEventListener("click",()=>{
+  document.getElementById("dayDate").value = "";
+  openDialog($dlgDay);
+});
+document.querySelectorAll("dialog [data-close]").forEach(b=>b.addEventListener("click",e=>{
+  const d = e.target.closest("dialog");
+  closeDialog(d);
+}));
+document.getElementById("confirmAddDay").addEventListener("click",()=>{
+  const val = document.getElementById("dayDate").value;
+  if(!val) return alert("Selecione uma data.");
+  state.days.push({id:uid(), dateISO:val, shifts:[]});
+  save(); closeDialog($dlgDay); render();
+});
+document.getElementById("btnClear").addEventListener("click",()=>{
+  if(confirm("Tem certeza de que deseja limpar toda a escala?")){
+    state={days:[], people:state.people||[]};
+    save(); render();
+  }
+});
+document.getElementById("btnPeople").addEventListener("click",()=>{
+  renderPeopleDialog();
+  openDialog($dlgPeople);
+});
+
+/* ========= Pessoas dialog ========= */
+document.getElementById("btnAddPerson").addEventListener("click",()=>{
+  const $inp = document.getElementById("newPerson");
+  const name = $inp.value.trim();
+  if(!name) return;
+  if(state.people.some(p=>normalizeName(p)===normalizeName(name))){
+    alert("Este colaborador já está cadastrado.");
+    return;
+  }
+  state.people.push(name); $inp.value=""; save(); renderPeopleDialog(); renderPeopleDatalist();
+});
+
+/* ========= Delegação: botões de cada dia/turno ========= */
+document.addEventListener("click",(e)=>{
+  const btn = e.target.closest("[data-action]");
+  if(!btn) return;
+  const $day = e.target.closest(".day"); if(!$day) return;
+  const day = state.days.find(d=>d.id===$day.dataset.id); if(!day) return;
+  const action = btn.dataset.action;
+
+  if(action==="remove-day"){
+    if(confirm("Excluir este dia e todos os turnos?")){
+      state.days = state.days.filter(d=>d.id!==day.id); save(); render();
+    }
+  }
+  if(action==="add-shift"){
+    targetDayIdForNewShift = day.id;
+    document.getElementById("shStart").value = "08:00";
+    document.getElementById("shEnd").value = addHoursStr("08:00",6);
+    document.getElementById("shQtd").value = 5;
+    openDialog($dlgShift);
+  }
+  if(action==="remove-shift"){
+    const $shift = btn.closest(".shift");
+    const sid = $shift?.dataset.sid;
+    if(!sid) return;
+    if(confirm("Excluir este turno?")){
+      day.shifts = day.shifts.filter(s=>s.id!==sid); save(); render();
+    }
+  }
+  if(action==="add-row"){
+    const $shift = btn.closest(".shift");
+    const sid = $shift?.dataset.sid;
+    const shift = day.shifts.find(s=>s.id===sid);
+    if(!shift) return;
+    shift.rows.push({id:uid(), name:"", ok:false});
+    shift.qtd = (shift.qtd||0)+1; save(); render();
+  }
+});
+
+/* ========= Turno: fim auto +6h ========= */
+document.getElementById("shStart").addEventListener("input", (e)=>{
+  const start = e.target.value || "00:00";
+  document.getElementById("shEnd").value = addHoursStr(start, 6);
+});
+
+/* ========= Confirmar novo turno ========= */
+document.getElementById("confirmAddShift").addEventListener("click",()=>{
+  const start = document.getElementById("shStart").value || "00:00";
+  const end   = document.getElementById("shEnd").value || addHoursStr(start,6);
+  let qtd     = parseInt(document.getElementById("shQtd").value||"0",10);
+  qtd = Math.max(1, Math.min(30, qtd));
+  const day = state.days.find(d=>d.id===targetDayIdForNewShift);
+  if(!day){ closeDialog($dlgShift); return; }
+
+  const shift = { id:uid(), start, end, qtd, rows:[] };
+  for(let i=0;i<qtd;i++){ shift.rows.push({id:uid(), name:"", ok:false}); }
+  day.shifts.push(shift);
+  save(); closeDialog($dlgShift); render();
+});
+
+/* ========= Inicializa ========= */
+render();
+</script>
+</body>
+</html>
